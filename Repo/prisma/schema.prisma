@@ -1,95 +1,135 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+// ---------- Generator & Datasource ----------
+generator client {
+  provider = "prisma-client-js"
+}
 
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+enum Role {
+  host
+  buyer
+  both
+}
+
+enum MealMode {
+  scheduled
+  instant
+}
+
+enum MealStatus {
+  scheduled
+  on_site
+  live
+  sold_out
+  ended
+  cancelled
+}
+
+enum Beverage {
+  suco
+  refrigerante
+  agua
+  agua_gas
+}
+
+enum ReservationMode {
+  pickup
+  social
+}
+
+enum PayMethod {
+  pix
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  refunded
+  cancelled
+}
+
+// ---------- Models ----------
 model users {
-  id         String   @id
-  name       String
-  phone      String   @unique
-  avatar_url String?
-  role       Role
-  rating     Decimal  @default(0)
-  created_at DateTime @default(now())
-  meals        meals[]        @relation("UserMeals")
-  reservations reservations[] @relation("UserReservations")
-  reviews      reviews[]      @relation("UserReviews")
+  id          String         @id @default(cuid())
+  name        String
+  phone       String         @unique
+  avatar_url  String?
+  role        Role
+  rating      Decimal        @default(0) @db.Decimal(4, 2)
+  created_at  DateTime       @default(now())
+
+  // Relations
+  meals         meals[]         @relation("UserMeals")
+  reservations  reservations[]  @relation("UserReservations")
+  reviews_authored reviews[]    @relation("ReviewAuthor")
+  reviews_received reviews[]    @relation("ReviewTarget")
 }
 
 model meals {
-  id                String      @id
-  host_id           String
-  mode              MealMode
-  title             String
-  description       String?
-  photo_url         String?
-  price_cents       Int
-  qty_total         Int
-  qty_available     Int
-  address_text      String?
-  lat               Float?
-  lng               Float?
-  place_id          String?
-  start_time        DateTime?
-  end_time          DateTime?
-  geofence_radius_m Int?
-  status            MealStatus  @default(scheduled)
-  created_at        DateTime    @default(now())
-  updated_at        DateTime    @updatedAt
-  host users @relation(fields: [host_id], references: [id], name: "UserMeals")
-  reservations reservations[]
-  reviews reviews[]
+  id            String          @id @default(cuid())
+  host_id       String
+  host          users           @relation("UserMeals", fields: [host_id], references: [id])
+
+  title         String
+  description   String?
+  price_cents   Int
+  qty_total     Int
+  qty_sold      Int             @default(0)
+
+  address_text  String?
+  lat           Float?
+  lng           Float?
+
+  mode          MealMode
+  start_time    DateTime?
+  end_time      DateTime?
+  status        MealStatus      @default(scheduled)
+  photo_url     String?
+
+  created_at    DateTime        @default(now())
+
+  // Relations
+  reservations  reservations[]
 }
 
 model reservations {
-  id                String      @id
-  meal_id           String
-  buyer_id          String
-  qty               Int
-  beverage          Beverage?
-  mode              ReservationMode
-  price_cents_total Int
-  payment_status    PaymentStatus @default(pending)
-  qr_code           String?
-  pickup_code       String?
-  created_at        DateTime @default(now())
-  meal  meals @relation(fields: [meal_id], references: [id])
-  buyer users @relation(fields: [buyer_id], references: [id], name: "UserReservations")
-  payments payments[]
-}
+  id            String          @id @default(cuid())
 
-model payments {
-  id             String   @id
-  reservation_id String
-  psp_ref        String?
-  method         PayMethod
-  status         PaymentStatus @default(pending)
-  amount_cents   Int
-  created_at     DateTime @default(now())
-  reservation reservations @relation(fields: [reservation_id], references: [id])
+  meal_id       String
+  meal          meals           @relation(fields: [meal_id], references: [id])
+
+  buyer_id      String
+  buyer         users           @relation("UserReservations", fields: [buyer_id], references: [id])
+
+  qty           Int             @default(1)
+  beverage      Beverage?
+  mode          ReservationMode
+
+  pay_method    PayMethod       @default(pix)
+  pay_status    PaymentStatus   @default(pending)
+
+  pickup_code   String          @default(uuid())
+
+  created_at    DateTime        @default(now())
 }
 
 model reviews {
-  id         String   @id
-  meal_id    String
-  buyer_id   String
-  rating     Int
-  comment    String?
-  created_at DateTime @default(now())
-  meal  meals @relation(fields: [meal_id], references: [id])
-  buyer users @relation(fields: [buyer_id], references: [id], name: "UserReviews")
-}
+  id          String   @id @default(cuid())
 
-model device_tokens {
-  id         String   @id
-  user_id    String
-  platform   String?
-  expo_token String   @unique
-  created_at DateTime @default(now())
-}
+  // quem escreveu
+  author_id   String
+  author      users    @relation("ReviewAuthor", fields: [author_id], references: [id])
 
-enum Role { host buyer both }
-enum MealMode { scheduled instant }
-enum MealStatus { scheduled on_site live sold_out ended cancelled }
-enum Beverage { suco refrigerante agua agua_gas }
-enum ReservationMode { pickup social }
-enum PayMethod { pix }
-enum PaymentStatus { pending paid refunded cancelled }
+  // quem recebeu
+  target_id   String
+  target      users    @relation("ReviewTarget", fields: [target_id], references: [id])
+
+  rating      Int
+  comment     String?
+
+  created_at  DateTime @default(now())
+}
